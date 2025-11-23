@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quiz Deluxe Facha</title>
+<style>
+    body {
+        margin: 0;
+        padding: 0;
+        background: url('fondo-facha.jpg') no-repeat center center fixed;
+        background-size: cover;
+        font-family: Arial, sans-serif;
+    }
+    .container {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-height: 100vh;
+        text-align: center;
+        color: white;
+        padding: 20px;
+    }
+    h1 {
+        font-size: 3em;
+        margin-bottom: 20px;
+        text-shadow: 2px 2px 5px black;
+    }
+    .menu-button, .option-button, .start-button, .back-button {
+        background-color: #1a73e8;
+        border: none;
+        color: white;
+        padding: 15px 25px;
+        margin: 10px;
+        font-size: 1.2em;
+        border-radius: 10px;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+    .menu-button:hover, .option-button:hover, .start-button:hover, .back-button:hover {
+        background-color: #1558b0;
+    }
+    .option-button.correct {
+        background-color: green !important;
+    }
+    .option-button.wrong {
+        background-color: red !important;
+    }
+    #question-container {
+        margin: 20px 0;
+        font-size: 1.5em;
+    }
+    #options-container {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+    }
+    #confetti {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        z-index: 9999;
+    }
+    input, select {
+        padding: 10px;
+        margin: 5px;
+        border-radius: 5px;
+        border: none;
+        font-size: 1em;
+    }
+</style>
+</head>
+<body>
+<div class="container" id="menu">
+    <h1>Quiz Deluxe Facha 🌙</h1>
+    <button class="menu-button" id="play-default">Preguntas Easy 📝</button>
+    <button class="menu-button" id="play-local">Mis Preguntas 👤</button>
+    <button class="menu-button" id="create-local">Crear Preguntas 🖊️</button>
+    <button class="menu-button" id="play-public">Preguntas Públicas 🌐</button>
+    <button class="menu-button" id="create-public">Crear Preguntas Públicas ✨</button>
+</div>
+
+<div class="container" id="quiz" style="display:none;">
+    <div id="question-container"></div>
+    <div id="options-container"></div>
+    <button class="back-button" id="back-menu" style="display:none;">Volver al Inicio 🔙</button>
+</div>
+
+<canvas id="confetti"></canvas>
+
+<div class="container" id="create-form" style="display:none;">
+    <h2>Crear Preguntas 🖊️</h2>
+    <label for="set-name">Nombre del Set:</label>
+    <input type="text" id="set-name" placeholder="Ej: Historia"><br>
+    <label for="question-type">Tipo de pregunta:</label>
+    <select id="question-type">
+        <option value="multiple">Selección Múltiple</option>
+        <option value="truefalse">Falso/Verdadero</option>
+    </select><br>
+    <label for="question-text">Pregunta:</label>
+    <input type="text" id="question-text" placeholder="Ej: ¿Cuál es la capital de Japón?"><br>
+    <div id="answers-container">
+        <label>Respuesta Correcta:</label>
+        <input type="text" id="correct-answer" placeholder="Ej: Tokio"><br>
+        <label>Respuestas Incorrectas (separadas por coma):</label>
+        <input type="text" id="wrong-answers" placeholder="Ej: Osaka, Kioto"><br>
+    </div>
+    <button class="start-button" id="add-question">Agregar Pregunta ➕</button>
+    <button class="back-button" id="back-to-menu">Volver 🔙</button>
+</div>
+
+<!-- Audios -->
+<audio id="sound-correct" src="correct.mp3"></audio>
+<audio id="sound-wrong" src="wrong.mp3"></audio>
+
+<script>
+const menu = document.getElementById('menu');
+const quizDiv = document.getElementById('quiz');
+const questionContainer = document.getElementById('question-container');
+const optionsContainer = document.getElementById('options-container');
+const backMenuButton = document.getElementById('back-menu');
+const confettiCanvas = document.getElementById('confetti');
+
+const createForm = document.getElementById('create-form');
+const setNameInput = document.getElementById('set-name');
+const questionTypeSelect = document.getElementById('question-type');
+const questionTextInput = document.getElementById('question-text');
+const correctAnswerInput = document.getElementById('correct-answer');
+const wrongAnswersInput = document.getElementById('wrong-answers');
+const addQuestionButton = document.getElementById('add-question');
+const backToMenuButton = document.getElementById('back-to-menu');
+
+const soundCorrect = document.getElementById('sound-correct');
+const soundWrong = document.getElementById('sound-wrong');
+
+let currentSet = [];
+let currentIndex = 0;
+let score = 0;
+let confettiTriggered = false;
+
+let defaultQuestions = [
+    {type:'multiple', question:'¿Cuál es la capital de Japón?', correct:'Tokio', wrong:['Osaka','Kioto','Hiroshima'], emoji:'🗾'},
+    {type:'multiple', question:'¿Qué planeta es rojo?', correct:'Marte', wrong:['Venus','Saturno','Júpiter'], emoji:'🔴'},
+    {type:'truefalse', question:'El sol es una estrella', correct:'Verdadero', wrong:['Falso'], emoji:'☀️'},
+    {type:'multiple', question:'¿Cuál es el río más largo del mundo?', correct:'Amazonas', wrong:['Nilo','Yangtsé','Misisipi'], emoji:'🌊'},
+    {type:'multiple', question:'¿Quién pintó la Mona Lisa?', correct:'Da Vinci', wrong:['Picasso','Van Gogh','Rembrandt'], emoji:'🖼️'},
+    {type:'truefalse', question:'La Tierra tiene dos lunas', correct:'Falso', wrong:['Verdadero'], emoji:'🌍'},
+    {type:'multiple', question:'¿Cuál es el idioma más hablado?', correct:'Chino', wrong:['Inglés','Español','Hindi'], emoji:'🀄'},
+    {type:'multiple', question:'¿Cuál es la montaña más alta?', correct:'Everest', wrong:['K2','Annapurna','Denali'], emoji:'⛰️'},
+    {type:'truefalse', question:'El agua hierve a 100°C', correct:'Verdadero', wrong:['Falso'], emoji:'💧'},
+    {type:'multiple', question:'¿Qué continente tiene más países?', correct:'África', wrong:['Asia','Europa','América'], emoji:'🌍'}
+];
+
+let localQuestions = JSON.parse(localStorage.getItem('localQuestions')) || [];
+
+function shuffle(array) {
+    for(let i = array.length -1; i>0;i--){
+        const j = Math.floor(Math.random()*(i+1));
+        [array[i],array[j]]=[array[j],array[i]];
+    }
+}
+
+function startQuiz(set){
+    menu.style.display='none';
+    quizDiv.style.display='flex';
+    backMenuButton.style.display='none';
+    currentSet = [...set];
+    shuffle(currentSet);
+    currentIndex=0;
+    score=0;
+    confettiTriggered=false;
+    showQuestion();
+}
+
+function showQuestion(){
+    if(currentIndex>=currentSet.length){
+        endQuiz();
+        return;
+    }
+    const q = currentSet[currentIndex];
+    questionContainer.textContent = `${q.emoji} ${q.question}`;
+    optionsContainer.innerHTML='';
+    let answers = [q.correct,...q.wrong];
+    shuffle(answers);
+    answers.forEach(ans=>{
+        const btn = document.createElement('button');
+        btn.classList.add('option-button');
+        btn.textContent = ans;
+        btn.addEventListener('click',()=>{
+            if(ans===q.correct){
+                btn.classList.add('correct');
+                soundCorrect.play();
+                score++;
+            } else {
+                btn.classList.add('wrong');
+                soundWrong.play();
+                Array.from(optionsContainer.children).forEach(b=>{
+                    if(b.textContent===q.correct) b.classList.add('correct');
+                });
+            }
+            setTimeout(()=>{
+                currentIndex++;
+                showQuestion();
+            },1000);
+        });
+        optionsContainer.appendChild(btn);
+    });
+}
+
+function endQuiz(){
+    questionContainer.textContent = `¡Quiz terminado! Tu puntaje es ${score} de ${currentSet.length} 🎉`;
+    optionsContainer.innerHTML='';
+    backMenuButton.style.display='block';
+    if(!confettiTriggered){
+        launchConfetti();
+        confettiTriggered=true;
+    }
+}
+
+backMenuButton.addEventListener('click',()=>{
+    quizDiv.style.display='none';
+    menu.style.display='flex';
+});
+
+document.getElementById('play-default').addEventListener('click',()=>startQuiz(defaultQuestions));
+document.getElementById('play-local').addEventListener('click',()=>startQuiz(localQuestions));
+
+document.getElementById('create-local').addEventListener('click',()=>{
+    menu.style.display='none';
+    createForm.style.display='flex';
+});
+
+addQuestionButton.addEventListener('click',()=>{
+    const type = questionTypeSelect.value;
+    const setName = setNameInput.value || 'Mis Preguntas';
+    const questionText = questionTextInput.value;
+    const correct = correctAnswerInput.value;
+    const wrongs = wrongAnswersInput.value.split(',').map(s=>s.trim());
+    if(!questionText || !correct) return alert('Debes completar pregunta y respuesta correcta');
+    const newQuestion = {type:type, question:questionText, correct:correct, wrong:wrongs, emoji:'⭐'};
+    localQuestions.push(newQuestion);
+    localStorage.setItem('localQuestions', JSON.stringify(localQuestions));
+    questionTextInput.value='';
+    correctAnswerInput.value='';
+    wrongAnswersInput.value='';
+    alert('Pregunta agregada ✅');
+});
+
+backToMenuButton.addEventListener('click',()=>{
+    createForm.style.display='none';
+    menu.style.display='flex';
+});
+
+function launchConfetti(){
+    const confetti = confettiCanvas;
+    const ctx = confetti.getContext('2d');
+    confetti.width = window.innerWidth;
+    confetti.height = window.innerHeight;
+    let pieces = [];
+    for(let i=0;i<150;i++){
+        pieces.push({
+            x: Math.random()*confetti.width,
+            y: Math.random()*confetti.height - confetti.height,
+            r: Math.random()*6+4,
+            d: Math.random()*20+10,
+            color: `hsl(${Math.random()*360},100%,50%)`,
+            tilt: Math.random()*10-10
+        });
+    }
+    let frame = 0;
+    let animationId;
+
+    function draw(){
+        ctx.clearRect(0,0,confetti.width,confetti.height);
+        pieces.forEach(p=>{
+            ctx.beginPath();
+            ctx.moveTo(p.x + p.tilt + p.r/2, p.y);
+            ctx.lineTo(p.x + p.tilt, p.y + p.r);
+            ctx.strokeStyle = p.color;
+            ctx.lineWidth = p.r/2;
+            ctx.stroke();
+            p.y += p.d/2;
+            if(p.y > confetti.height) p.y = -10;
+        });
+        frame++;
+        if(frame < 200){
+            animationId = requestAnimationFrame(draw);
+        } else {
+            cancelAnimationFrame(animationId);
+            ctx.clearRect(0,0,confetti.width,confetti.height);
+        }
+    }
+    draw();
+}
+</script>
+</body>
+</html>
